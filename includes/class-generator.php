@@ -231,6 +231,20 @@ class SWPS_Generator {
 		$ai_result['sources']         = $this->last_sources_report;
 		$ai_result['dropped_sources'] = $this->last_dropped_sources;
 
+		// AI output is untrusted: sanitise everything that is rendered in the
+		// admin preview before it is returned to the browser.
+		if ( isset( $ai_result['content_html'] ) ) {
+			$ai_result['content_html'] = wp_kses_post( (string) $ai_result['content_html'] );
+		}
+		if ( isset( $ai_result['content'] ) ) {
+			$ai_result['content'] = wp_kses_post( (string) $ai_result['content'] );
+		}
+		foreach ( array( 'title', 'meta_description', 'excerpt', 'focus_keyword', 'slug' ) as $text_field ) {
+			if ( isset( $ai_result[ $text_field ] ) ) {
+				$ai_result[ $text_field ] = sanitize_text_field( (string) $ai_result[ $text_field ] );
+			}
+		}
+
 		return $ai_result;
 	}
 
@@ -1065,6 +1079,10 @@ PROMPT;
 	 * @param string $message Message to record.
 	 */
 	public static function append_log( string $message ): void {
+		// Never persist credentials or forgeable log lines.
+		$message = (string) preg_replace( '/(bearer\s+|authorization["\']?\s*[:=]\s*["\']?|x-api-key["\']?\s*[:=]\s*["\']?)([A-Za-z0-9._\-]{8,})/i', '$1[redacted]', $message );
+		$message = (string) preg_replace( '/[\x00-\x1F\x7F]+/', ' ', $message );
+
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
 			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Debug logging when WP_DEBUG is enabled.
 			error_log( '[StrataWP SEO] ' . $message );

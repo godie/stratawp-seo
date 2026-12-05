@@ -62,7 +62,7 @@
 
 StrataWP SEO is four products in one plugin:
 
-1. **An AI content engine** — site-aware blog posts (Anthropic, OpenAI, Google, xAI) with internal linking, FAQ schema, key takeaways, TOC, featured/in-content images, reusable voice profiles, content scoring, and a review-first Auto-Optimize loop for the posts you've already published.
+1. **An AI content engine** — site-aware blog posts (Anthropic, OpenAI, Google, xAI, OpenCode Go, or a generic OpenAI/Anthropic-compatible endpoint) with internal linking, FAQ schema, key takeaways, TOC, featured/in-content images, reusable voice profiles, content scoring, and a review-first Auto-Optimize loop for the posts you've already published.
 2. **An AI visibility & AEO layer** — the differentiator. Every post is scored on 4 AI-citeability dimensions (including a live question-coverage checklist), robots.txt access and a dynamic `llms.txt` are managed for 15 known AI crawlers, and three analytics surfaces close the loop: which AI bots crawl you, which AI assistants send you human visitors, and whether ChatGPT, Claude, Gemini, and Grok actually *cite* you — all joined into one crawl → visit → citation funnel.
 3. **A complete technical SEO suite** — XML sitemaps, redirect manager, breadcrumbs, a unified schema.org `@graph` with author E-E-A-T entities, per-post meta editor, search appearance templates, archive SEO, a 10-module audit, a politeness-capped site crawler with one-click fixes, keyword cannibalization detection, verified search-bot analytics with spoof detection, Local SEO, Image SEO, and one-click migration from Yoast / Rank Math.
 4. **An automation & insight layer** — the Autopilot Guardian keeps AI spend under a monthly budget cap and retries transient failures, the white-label email digest reports to you (or your clients), the content decay watchdog flags posts losing clicks and queues reviewed AI refreshes, the data-driven Topic Autopilot proposes what to write next from your own Search Console data, and Machine Access exposes 13 governed abilities to AI agents via the WP Abilities API and REST.
@@ -78,7 +78,8 @@ It's designed to **replace** Yoast/RankMath/AIOSEO if you want to, or **coexist*
 ![Generate Content](screenshots/swps-generate.png)
 
 #### AI Content Generation
-- **Multi-provider AI** — Anthropic (Claude), OpenAI (GPT), Google (Gemini), xAI (Grok); model lists are discovered live from each provider's API and refreshed daily, with dynamic labels (Most powerful, Cheapest, Costs most, Best value) and a dismissible new-model alert
+- **Multi-provider AI** — Anthropic (Claude), OpenAI (GPT), Google (Gemini), xAI (Grok), and OpenCode Go; model lists are discovered live from each provider's API and refreshed daily, with dynamic labels (Most powerful, Cheapest, Costs most, Best value) and a dismissible new-model alert
+- **Generic AI endpoints** — connect OpenRouter, DeepInference/DeepInfra, self-hosted gateways, and other OpenAI Chat Completions or Anthropic Messages compatible APIs with only a base URL/full endpoint, API key, protocol, and exact model ID
 - **Site-aware generation** — analyzes existing posts, categories, and internal links before writing
 - **Custom content brief** ★ v4.30 — describe exactly what to write, include, emphasize and avoid; an optional "Help me write my brief" helper (audience, goal, key points, tone, facts, things to avoid, CTA) and an "Improve my brief" review step, all applied within the existing SEO structure
 - **Pages, per-run images and source material** ★ v4.31 — generate service, landing, about and location pages with a parent picker; toggle the featured image and set 0-4 in-content images per run; paste URLs and notes as source material the AI grounds facts in and cites; tone selector moved onto the main form
@@ -245,7 +246,7 @@ This is the part Yoast doesn't have: a full pipeline for getting your content **
 ### Requirements
 - WordPress 6.0 or higher
 - PHP 8.0 or higher
-- An API key from at least one AI provider (Anthropic, OpenAI, Google, or xAI)
+- An API key from at least one AI provider (Anthropic, OpenAI, Google, xAI, OpenCode Go, or a compatible generic endpoint)
 
 ---
 
@@ -300,7 +301,7 @@ Guided 5-step first-run flow: detect + migrate Yoast/Rank Math data, validate yo
 
 The control panel — split into 7 tabs:
 
-- **AI & Content:** AI provider + API keys, model (auto-discovered daily since v4.9.0), site niche/description, writing preferences (tone, voice profile, style notes, target keywords), content settings (post status, word count, FAQ/TOC/Key Takeaways, internal links), featured & in-content images
+- **AI & Content:** AI provider + API keys, model (auto-discovered daily since v4.9.0), generic endpoint/protocol/model settings, site niche/description, writing preferences (tone, voice profile, style notes, target keywords), content settings (post status, word count, FAQ/TOC/Key Takeaways, internal links), featured & in-content images
 - **Schedule:** auto-publishing frequency, day of week, time, posts per run, the **monthly AI budget cap** (Autopilot Guardian), and **Topic Autopilot** (weekly scout + auto-promote)
 - **SEO:** audit auto-fixes + schedule, schema/structured data, SEO meta editor, head cleanup, RSS feed header/footer
 - **AI Crawlers:** allowlist of 15 known bots, llms.txt toggle, **Crawler Verification** (proxy header, spoofed-crawler 403 enforcement), and **AI Citations** (check frequency, monthly call cap, engines)
@@ -745,13 +746,51 @@ Two features keep their settings on their own pages: **Machine Access** (per-abi
 
 | Setting | Description |
 |---|---|
-| **AI Provider** | Anthropic (Claude), OpenAI (GPT), Google (Gemini), or xAI (Grok) |
-| **API Key** | Per-provider; only the active provider's key is required |
-| **AI Model** | Auto-updates when you switch providers |
+| **AI Provider** | Anthropic (Claude), OpenAI (GPT), Google (Gemini), xAI (Grok), OpenCode Go, or Generic Endpoint |
+| **API Key** | Per-provider; only the active provider's key is required, and keys are stored encrypted |
+| **AI Model** | Auto-updates when you switch built-in providers; Generic Endpoint uses its own exact model ID field |
 
-**AI Model** — the dropdown is populated dynamically. Since v4.8.0/v4.9.0, models are auto-discovered daily from each configured provider's API (Anthropic, OpenAI, Google, xAI) and refreshed live; newly released models appear automatically with a dismissible new-model alert. Labels such as *Most powerful*, *Cheapest*, *Costs most*, and *Best value* are computed from live data, Google's list is filtered to text-generation models, and newly discovered models are priced automatically for cost tracking via family heuristics.
+**AI Model** — the dropdown is populated dynamically. Since v4.8.0/v4.9.0, models are auto-discovered daily from each configured built-in provider's API (Anthropic, OpenAI, Google, xAI, OpenCode Go) and refreshed live; newly released models appear automatically with a dismissible new-model alert. Labels such as *Most powerful*, *Cheapest*, *Costs most*, and *Best value* are computed from live data, Google's list is filtered to text-generation models, and newly discovered models are priced automatically for cost tracking via family heuristics.
 
 The plugin handles model-specific quirks automatically — for example, Claude 4.6+ models do not support assistant prefill, so the JSON-coercion prefill is disabled for those.
+
+#### Use an OpenCode Go API key
+
+OpenCode Go is a built-in provider; you do **not** need to configure its endpoint through the generic integration.
+
+1. Open the [OpenCode Go console documentation](https://opencode.ai/docs/console/go/), sign in, and create/copy an API key that has access to OpenCode Go inference.
+2. Go to **StrataWP SEO → Settings → AI & Content → AI Provider** and select **OpenCode Go**. You can also select it in the **Setup Wizard**.
+3. Paste the key into **OpenCode Go API Key**. In the wizard, click **Test & Save** to make a small live validation request; on the Settings screen, click **Save Changes**. Leave the password field blank on later saves to keep the existing key.
+4. Select an **AI Model**. The list is curated as a fallback and refreshed from OpenCode Go's compatible models endpoint when a key is configured.
+5. Run a small draft from **Generate Content** before enabling scheduled generation.
+
+The plugin uses OpenCode Go's Chat Completions endpoint, sends the required stable per-site `x-opencode-session` header, records token usage, and stores the API key encrypted at rest. OpenCode Go credentials are not the same thing as an OpenRouter key or a key for another OpenCode product; use a key issued for OpenCode Go.
+
+#### Use the generic OpenAI/Anthropic-compatible integration
+
+Use **Generic Endpoint (OpenAI / Anthropic)** for OpenRouter, DeepInference, DeepInfra, an API gateway, or a self-hosted service that implements one of the two supported protocols.
+
+1. In **StrataWP SEO → Settings → AI & Content**, select **Generic Endpoint (OpenAI / Anthropic)** as **AI Provider**.
+2. Select the **Generic API Format**:
+   - **OpenAI Chat Completions compatible** sends `POST {endpoint}/chat/completions` with `Authorization: Bearer YOUR_API_KEY`.
+   - **Anthropic Messages compatible** sends `POST {endpoint}/messages` with `x-api-key: YOUR_API_KEY` and `anthropic-version: 2023-06-01`.
+3. Enter the **Generic API Endpoint**. This can be the API base URL or the full chat URL. For example, `https://openrouter.ai/api/v1` becomes `https://openrouter.ai/api/v1/chat/completions`; a URL already ending in `/chat/completions` or `/messages` is used unchanged. Only public **HTTPS** endpoints are accepted — cleartext `http://`, loopback/private IP addresses, query strings and embedded credentials are rejected. Do not put the API key in the URL.
+4. Paste the provider key into **Generic Provider API Key** and enter the **Generic Model ID** exactly as the service expects. Model names are case-sensitive and may include a vendor prefix. The key is stored encrypted and bound to the endpoint above: if you change the endpoint you must enter the key again, so a saved key can never be replayed to a different host.
+5. Click **Save Changes**, then generate a draft to verify that the selected model supports long-form output and JSON responses. The same connection can be tested and saved from the **Setup Wizard**.
+
+> **Key rotation / revocation:** use **Remove all saved API keys** in **Settings → AI & Content** to delete every stored provider key, or tick **Remove saved Generic API key** to delete just the generic key.
+
+Common configurations:
+
+| Service | API format | Endpoint example | Model ID example |
+|---|---|---|---|
+| OpenRouter | OpenAI Chat Completions | `https://openrouter.ai/api/v1` | `openai/gpt-4.1-mini` or `anthropic/claude-sonnet-4.5` |
+| DeepInference | Use the protocol shown in its API documentation | Paste its OpenAI-compatible base URL or full `/chat/completions` endpoint | Paste the exact deployment/model ID from the service |
+| DeepInfra | OpenAI Chat Completions | `https://api.deepinfra.com/v1/openai` | An exact model ID from your DeepInfra account |
+| OpenAI-compatible gateway | OpenAI Chat Completions | `https://your-gateway.example/v1` | The gateway's model/deployment ID |
+| Anthropic-compatible gateway | Anthropic Messages | `https://your-gateway.example/v1` | The gateway's Claude model ID |
+
+Only a standard `/models` response is needed for optional generic model discovery; generation always uses the explicit **Generic Model ID**, so discovery is not required. HTTPS is required (cleartext `http://` endpoints are rejected so the API key is never sent unencrypted), and requests are made with TLS verification, redirects disabled, and a response size limit. Loopback and private-network endpoints are refused to protect the site from server-side request forgery, so a self-hosted gateway must be reachable through a public HTTPS hostname. The configured service receives prompts and site context just like a built-in provider, and its own pricing applies. Token usage and HTTP errors (including rate limits) are passed to the existing cost/budget controls, but prices for unknown models are estimates based on the plugin's fallback heuristics. Provider-specific web-search tools are not emulated by the generic connector; use a built-in provider for features that require its native search API.
 
 ### Site Details (AI & Content tab)
 
@@ -1045,6 +1084,8 @@ All endpoints under `/wp-json/swps/v1/`:
 | `POST` | `/abilities/{name}/run` | Execute an ability — write abilities must be enabled on the Machine Access page first |
 
 All endpoints require the `manage_options` capability except `POST /user-prefs/theme`, which only requires a logged-in user. Cookie-authenticated requests need the `X-WP-Nonce` header. For external agents, the abilities endpoints work with standard WordPress **application passwords**; every abilities call — allowed or denied — is recorded in the Machine Access activity log.
+
+> **Who can spend AI budget:** all actions that call an AI provider (Generate Content, bulk generation, preview, brief helper, editor AI fixes, AI keyword suggestions, AI rescoring and the meta editor's AI button) now require the `manage_options` capability and are additionally protected by the monthly budget guard plus per-user rate limits. Lower-privilege roles (contributors/authors) can still use the non-AI SEO tooling.
 
 ---
 
@@ -1461,7 +1502,9 @@ SWPS_AI_Provider (abstract)
     ├── SWPS_Anthropic_Provider
     ├── SWPS_OpenAI_Provider
     ├── SWPS_Google_Provider
-    └── SWPS_XAI_Provider
+    ├── SWPS_XAI_Provider
+    ├── SWPS_OpenCode_Go_Provider
+    └── SWPS_Generic_Provider
 
 SWPS_Image_Provider (abstract)
     ├── SWPS_Unsplash_Provider
@@ -1727,7 +1770,7 @@ By default, nothing is lost: uninstalling only clears scheduled tasks and caches
 
 ### Which AI provider should I use?
 
-Anthropic (Claude) is recommended for the best content quality, but OpenAI, Google, and xAI are excellent alternatives. Since v4.9.0 the model dropdown is fetched live from each provider's API and refreshed daily, with dynamically computed labels (Most powerful, Cheapest, Costs most, Best value) — pick "Best value" for everyday generation and "Most powerful" for cornerstone content.
+Anthropic (Claude) is recommended for the best content quality, but OpenAI, Google, xAI, and OpenCode Go are excellent alternatives. You can also use OpenRouter, DeepInference/DeepInfra, or another compatible gateway through **Generic Endpoint**. Since v4.9.0 the model dropdown for built-in providers is fetched live from each provider's API and refreshed daily, with dynamically computed labels (Most powerful, Cheapest, Costs most, Best value) — pick "Best value" for everyday generation and "Most powerful" for cornerstone content. Generic endpoints use the exact model ID you enter.
 
 ### Will this plugin conflict with Yoast SEO or RankMath?
 
@@ -1807,7 +1850,7 @@ It's designed not to. Enforcement is **off by default**, per-bot opt-in, and **f
 
 ### Do I need all the API keys?
 
-No. One AI provider key (Anthropic, OpenAI, Google, or xAI) unlocks everything AI-powered. Optional extras: a free stock-photo key (Unsplash/Pexels/Pixabay) or Gemini for images, Google OAuth credentials for Search Console data (rank tracking, decay watchdog, cannibalization, question mining), and per-engine keys for the AI citation tracker — it only checks the engines you've configured.
+No. One AI provider key (Anthropic, OpenAI, Google, xAI, OpenCode Go, or a generic compatible endpoint) unlocks the standard AI content features. Optional extras: a free stock-photo key (Unsplash/Pexels/Pixabay) or Gemini for images, Google OAuth credentials for Search Console data (rank tracking, decay watchdog, cannibalization, question mining), and per-engine keys for the AI citation tracker — it only checks the engines you've configured.
 
 ---
 

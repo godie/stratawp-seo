@@ -39,6 +39,7 @@ require_once SWPS_PLUGIN_DIR . 'includes/providers/ai/class-openai-provider.php'
 require_once SWPS_PLUGIN_DIR . 'includes/providers/ai/class-google-provider.php';
 require_once SWPS_PLUGIN_DIR . 'includes/providers/ai/class-xai-provider.php';
 require_once SWPS_PLUGIN_DIR . 'includes/providers/ai/class-opencode-go-provider.php';
+require_once SWPS_PLUGIN_DIR . 'includes/providers/ai/class-generic-provider.php';
 
 // Concrete image providers.
 require_once SWPS_PLUGIN_DIR . 'includes/providers/images/class-unsplash-provider.php';
@@ -826,8 +827,11 @@ final class StrataWP_SEO {
 	public function ajax_generate_post(): void {
 		check_ajax_referer( 'swps_nonce', 'nonce' );
 
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		// Paid AI requests are restricted to administrators: contributors and
+		// other low-privilege roles must not be able to spend the site's API
+		// budget or publish generated content.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to run AI generation.', 'stratawp-seo' ) ) );
 		}
 
 		$topic    = sanitize_text_field( $_POST['topic'] ?? '' );
@@ -855,8 +859,11 @@ final class StrataWP_SEO {
 	public function ajax_bulk_generate(): void {
 		check_ajax_referer( 'swps_nonce', 'nonce' );
 
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		// Paid AI requests are restricted to administrators: contributors and
+		// other low-privilege roles must not be able to spend the site's API
+		// budget or publish generated content.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to run AI generation.', 'stratawp-seo' ) ) );
 		}
 
 		$count    = min( (int) ( $_POST['count'] ?? 1 ), 5 );
@@ -899,8 +906,11 @@ final class StrataWP_SEO {
 	public function ajax_preview_post(): void {
 		check_ajax_referer( 'swps_nonce', 'nonce' );
 
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		// Paid AI requests are restricted to administrators: contributors and
+		// other low-privilege roles must not be able to spend the site's API
+		// budget or publish generated content.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to run AI generation.', 'stratawp-seo' ) ) );
 		}
 
 		$topic    = sanitize_text_field( $_POST['topic'] ?? '' );
@@ -931,8 +941,11 @@ final class StrataWP_SEO {
 	public function ajax_improve_brief(): void {
 		check_ajax_referer( 'swps_nonce', 'nonce' );
 
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		// Paid AI requests are restricted to administrators: contributors and
+		// other low-privilege roles must not be able to spend the site's API
+		// budget or publish generated content.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to run AI generation.', 'stratawp-seo' ) ) );
 		}
 
 		$result = $this->generator->improve_brief( $this->read_brief_from_request() );
@@ -1023,8 +1036,11 @@ final class StrataWP_SEO {
 	public function ajax_analyze_site(): void {
 		check_ajax_referer( 'swps_nonce', 'nonce' );
 
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		// Paid AI requests are restricted to administrators: contributors and
+		// other low-privilege roles must not be able to spend the site's API
+		// budget or publish generated content.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to run AI generation.', 'stratawp-seo' ) ) );
 		}
 
 		$analysis = $this->analyzer->get_site_summary();
@@ -1547,6 +1563,10 @@ function swps_activate(): void {
 		'google_api_key'              => '',
 		'xai_api_key'                 => '',
 		'opencode_go_api_key'         => '',
+		'generic_api_key'             => '',
+		'generic_endpoint'            => '',
+		'generic_api_format'          => 'openai',
+		'generic_model'               => '',
 		'unsplash_api_key'            => '',
 		'pexels_api_key'              => '',
 		'pixabay_api_key'             => '',

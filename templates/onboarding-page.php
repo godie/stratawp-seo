@@ -143,6 +143,24 @@ $swps_crawl_url     = admin_url( 'admin.php?page=swps-crawl-files' );
 						placeholder="<?php esc_attr_e( 'Paste your API key', 'stratawp-seo' ); ?>" />
 					<button type="button" class="swps-btn swps-btn-grad" id="swps-ob-test-key"><?php esc_html_e( 'Test & Save', 'stratawp-seo' ); ?></button>
 				</div>
+				<div id="swps-ob-generic-fields"<?php echo 'generic' === $swps_provider_now ? '' : ' hidden'; ?>>
+					<p>
+						<label for="swps-ob-generic-format"><?php esc_html_e( 'API format', 'stratawp-seo' ); ?></label><br />
+						<select id="swps-ob-generic-format">
+							<option value="openai" <?php selected( get_option( 'swps_generic_api_format', 'openai' ), 'openai' ); ?>><?php esc_html_e( 'OpenAI Chat Completions compatible', 'stratawp-seo' ); ?></option>
+							<option value="anthropic" <?php selected( get_option( 'swps_generic_api_format', 'openai' ), 'anthropic' ); ?>><?php esc_html_e( 'Anthropic Messages compatible', 'stratawp-seo' ); ?></option>
+						</select>
+					</p>
+					<p>
+						<label for="swps-ob-generic-endpoint"><?php esc_html_e( 'Base URL or full chat endpoint', 'stratawp-seo' ); ?></label><br />
+						<input type="url" id="swps-ob-generic-endpoint" class="regular-text" value="<?php echo esc_attr( get_option( 'swps_generic_endpoint', '' ) ); ?>" placeholder="https://openrouter.ai/api/v1" />
+						<span class="description"><?php esc_html_e( 'Public HTTPS endpoints only. Do not include query parameters or the API key in the URL.', 'stratawp-seo' ); ?></span>
+					</p>
+					<p>
+						<label for="swps-ob-generic-model"><?php esc_html_e( 'Exact model ID', 'stratawp-seo' ); ?></label><br />
+						<input type="text" id="swps-ob-generic-model" class="regular-text" value="<?php echo esc_attr( get_option( 'swps_generic_model', '' ) ); ?>" placeholder="anthropic/claude-sonnet-4.5" />
+					</p>
+				</div>
 				<p class="swps-ob-msg" id="swps-ob-key-msg" role="status"></p>
 			</div>
 			<a href="#" class="swps-ob-skip" data-step="api_key"><?php esc_html_e( 'Skip this step', 'stratawp-seo' ); ?></a>

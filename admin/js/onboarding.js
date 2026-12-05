@@ -88,6 +88,19 @@
         });
     }
 
+    /* Step 2: show generic connection fields only for the generic provider. */
+    var providerSelect = document.getElementById('swps-ob-provider');
+    var genericFields = document.getElementById('swps-ob-generic-fields');
+    function updateGenericFields() {
+        if (genericFields && providerSelect) {
+            genericFields.hidden = providerSelect.value !== 'generic';
+        }
+    }
+    if (providerSelect) {
+        providerSelect.addEventListener('change', updateGenericFields);
+        updateGenericFields();
+    }
+
     /* Step 2: Test & Save the API key. */
     var testBtn = document.getElementById('swps-ob-test-key');
     if (testBtn) {
@@ -98,9 +111,19 @@
                 setMsg('swps-ob-key-msg', i18n.keyRequired || 'Please paste an API key first.', false);
                 return;
             }
+            var payload = { provider: provider, api_key: key };
+            if (provider === 'generic') {
+                payload.endpoint = document.getElementById('swps-ob-generic-endpoint').value.trim();
+                payload.model = document.getElementById('swps-ob-generic-model').value.trim();
+                payload.api_format = document.getElementById('swps-ob-generic-format').value;
+                if (!payload.endpoint || !payload.model) {
+                    setMsg('swps-ob-key-msg', i18n.genericRequired || 'Enter the endpoint and exact model ID.', false);
+                    return;
+                }
+            }
             testBtn.disabled = true;
             setMsg('swps-ob-key-msg', i18n.testing || 'Testing key…', true);
-            post('swps_onboarding_test_key', { provider: provider, api_key: key })
+            post('swps_onboarding_test_key', payload)
                 .then(function (res) {
                     testBtn.disabled = false;
                     if (res && res.success) {

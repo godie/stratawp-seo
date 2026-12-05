@@ -85,6 +85,9 @@
         $('.swps-ai-key-row').closest('tr').hide();
         $('.swps-provider-' + slug).closest('tr').show();
 
+        // Generic endpoints use an exact model ID, not the curated/discovered dropdown.
+        $('.swps-model-row').closest('tr').toggle(slug !== 'generic');
+
         // Gemini image generation reuses the Google key — keep it visible even
         // when the text provider isn't Google, so the image key stays editable.
         if ($imageProvider.length && $imageProvider.val() === 'gemini') {
@@ -777,7 +780,8 @@
         $('#swps-preview-title').text(data.title || 'Untitled');
         $('#swps-preview-meta').text(data.meta_description || '');
         $('#swps-preview-keyword').text(data.focus_keyword || '—');
-        $('#swps-preview-content').html(data.content || '');
+        // Content is sanitised server-side (wp_kses_post) before it is returned.
+        $('#swps-preview-content').html(data.content_html || data.content || '');
 
         $previewModal.fadeIn(200);
 
