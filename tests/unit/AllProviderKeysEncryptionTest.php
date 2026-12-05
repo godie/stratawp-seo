@@ -59,6 +59,7 @@ require_once __DIR__ . '/../../includes/providers/ai/class-openai-provider.php';
 require_once __DIR__ . '/../../includes/providers/ai/class-google-provider.php';
 require_once __DIR__ . '/../../includes/providers/ai/class-xai-provider.php';
 require_once __DIR__ . '/../../includes/providers/ai/class-opencode-go-provider.php';
+require_once __DIR__ . '/../../includes/providers/ai/class-generic-provider.php';
 require_once __DIR__ . '/../../includes/class-image-provider.php';
 require_once __DIR__ . '/../../includes/providers/images/class-unsplash-provider.php';
 require_once __DIR__ . '/../../includes/providers/images/class-pexels-provider.php';
@@ -169,7 +170,7 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 	private function allProviderSecretOptions(): array {
 		return array(
 			'swps_api_key', // legacy
-			'swps_anthropic_api_key', 'swps_openai_api_key', 'swps_google_api_key', 'swps_xai_api_key', 'swps_opencode_go_api_key',
+			'swps_anthropic_api_key', 'swps_openai_api_key', 'swps_google_api_key', 'swps_xai_api_key', 'swps_opencode_go_api_key', 'swps_generic_api_key',
 			'swps_unsplash_api_key', 'swps_pexels_api_key', 'swps_pixabay_api_key',
 		);
 	}
@@ -194,7 +195,7 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 		$render->setAccessible( true );
 
 		$keys = array(
-			'anthropic_api_key', 'openai_api_key', 'google_api_key', 'xai_api_key', 'opencode_go_api_key',
+			'anthropic_api_key', 'openai_api_key', 'google_api_key', 'xai_api_key', 'opencode_go_api_key', 'generic_api_key',
 			'unsplash_api_key', 'pexels_api_key', 'pixabay_api_key',
 		);
 		foreach ( $keys as $key ) {
@@ -234,6 +235,7 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 			array( new SWPS_Google_Provider(), 'swps_google_api_key' ),
 			array( new SWPS_XAI_Provider(), 'swps_xai_api_key' ),
 			array( new SWPS_OpenCode_Go_Provider(), 'swps_opencode_go_api_key' ),
+			array( new SWPS_Generic_Provider(), 'swps_generic_api_key' ),
 			array( new SWPS_Unsplash_Provider(), 'swps_unsplash_api_key' ),
 			array( new SWPS_Pexels_Provider(), 'swps_pexels_api_key' ),
 			array( new SWPS_Pixabay_Provider(), 'swps_pixabay_api_key' ),
@@ -255,6 +257,27 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 		$this->assertSame( 'plain-google', ( new SWPS_Gemini_Image_Provider() )->get_api_key(), 'Gemini shared Google plaintext readable' );
 	}
 
+	public function test_generic_model_sanitizer_keeps_shared_model_in_sync(): void {
+		$settings = new SWPS_Settings();
+		$ref      = new ReflectionClass( $settings );
+		$san      = $ref->getMethod( 'get_sanitize_callback' );
+		$san->setAccessible( true );
+
+		// On the first save the old provider is still stored, so the submitted value wins.
+		update_option( 'swps_ai_provider', 'anthropic' );
+		update_option( 'swps_generic_model', 'openai/gpt-4.1-mini' );
+		$_POST['swps_ai_provider'] = 'generic';
+		$callback = $san->invoke( $settings, 'select', 'model' );
+		$this->assertSame( 'openai/gpt-4.1-mini', $callback( 'stale-model' ) );
+
+		// Switching away on the same request must use the normal model sanitization.
+		update_option( 'swps_ai_provider', 'generic' );
+		$_POST['swps_ai_provider'] = 'openai';
+		$callback = $san->invoke( $settings, 'select', 'model' );
+		$this->assertSame( 'stale-model', $callback( 'stale-model' ) );
+		unset( $_POST['swps_ai_provider'] );
+	}
+
 	public function test_image_inserter_reads_decrypted_provider_keys_directly(): void {
 		// Direct stock provider key reads go through SWPS_Encryption::get_secret_option.
 		foreach ( array( 'unsplash', 'pexels', 'pixabay' ) as $slug ) {
@@ -272,7 +295,7 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 	}
 
 	public function test_onboarding_encrypts_all_ai_provider_keys_and_preserves_on_failure(): void {
-		$slugs = array( 'anthropic', 'openai', 'google', 'xai', 'opencode_go' );
+		$slugs = array( 'anthropic', 'openai', 'google', 'xai', 'opencode_go', 'generic' );
 		foreach ( $slugs as $slug ) {
 			$opt = "swps_{$slug}_api_key";
 			update_option( $opt, "existing-$slug" );
@@ -283,7 +306,7 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 		}
 
 		// Failure-safe: simulate encrypt failure via subclass exercising real storage contract.
-		foreach ( array( 'swps_anthropic_api_key','swps_openai_api_key','swps_google_api_key','swps_xai_api_key','swps_opencode_go_api_key' ) as $opt ) {
+		foreach ( array( 'swps_anthropic_api_key','swps_openai_api_key','swps_google_api_key','swps_xai_api_key','swps_opencode_go_api_key','swps_generic_api_key' ) as $opt ) {
 			update_option( $opt, 'existing-' . $opt );
 			SWPS_Test_Encryption::$fail_plaintexts = array( 'new' );
 			$result = SWPS_Test_Encryption::encrypt_option_for_storage( $opt, 'new' );

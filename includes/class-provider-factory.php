@@ -20,6 +20,7 @@ class SWPS_Provider_Factory {
 		'google'    => 'SWPS_Google_Provider',
 		'xai'       => 'SWPS_XAI_Provider',
 		'opencode_go' => 'SWPS_OpenCode_Go_Provider',
+		'generic'     => 'SWPS_Generic_Provider',
 	);
 
 	/**

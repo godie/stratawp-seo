@@ -85,6 +85,9 @@
         $('.swps-ai-key-row').closest('tr').hide();
         $('.swps-provider-' + slug).closest('tr').show();
 
+        // Generic endpoints use an exact model ID, not the curated/discovered dropdown.
+        $('.swps-model-row').closest('tr').toggle(slug !== 'generic');
+
         // Gemini image generation reuses the Google key — keep it visible even
         // when the text provider isn't Google, so the image key stays editable.
         if ($imageProvider.length && $imageProvider.val() === 'gemini') {

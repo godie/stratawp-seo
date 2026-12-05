@@ -241,6 +241,56 @@ class SWPS_Settings {
 		);
 
 		$this->add_field(
+			'generic_api_format',
+			__( 'Generic API Format', 'stratawp-seo' ),
+			'select',
+			'swps_ai_section',
+			array(
+				'options'     => array(
+					'openai'    => __( 'OpenAI Chat Completions compatible', 'stratawp-seo' ),
+					'anthropic' => __( 'Anthropic Messages compatible', 'stratawp-seo' ),
+				),
+				'description' => __( 'Select the wire format implemented by your endpoint, not the company that trained the model.', 'stratawp-seo' ),
+				'row_class'   => 'swps-ai-key-row swps-provider-generic',
+			)
+		);
+
+		$this->add_field(
+			'generic_endpoint',
+			__( 'Generic API Endpoint', 'stratawp-seo' ),
+			'text',
+			'swps_ai_section',
+			array(
+				'placeholder' => 'https://openrouter.ai/api/v1',
+				'description' => __( 'Enter the API base URL (for example https://openrouter.ai/api/v1) or the full /chat/completions or /messages URL.', 'stratawp-seo' ),
+				'row_class'   => 'swps-ai-key-row swps-provider-generic',
+			)
+		);
+
+		$this->add_field(
+			'generic_api_key',
+			__( 'Generic Provider API Key', 'stratawp-seo' ),
+			'password',
+			'swps_ai_section',
+			array(
+				'description' => __( 'Sent as a Bearer token for OpenAI-compatible APIs or x-api-key for Anthropic-compatible APIs. Stored encrypted.', 'stratawp-seo' ),
+				'row_class'   => 'swps-ai-key-row swps-provider-generic',
+			)
+		);
+
+		$this->add_field(
+			'generic_model',
+			__( 'Generic Model ID', 'stratawp-seo' ),
+			'text',
+			'swps_ai_section',
+			array(
+				'placeholder' => 'anthropic/claude-sonnet-4.5',
+				'description' => __( 'Exact model identifier required by the endpoint. For OpenRouter this often includes a vendor prefix, such as openai/gpt-4.1-mini.', 'stratawp-seo' ),
+				'row_class'   => 'swps-ai-key-row swps-provider-generic',
+			)
+		);
+
+		$this->add_field(
 			'model',
 			__( 'AI Model', 'stratawp-seo' ),
 			'select',
@@ -248,6 +298,7 @@ class SWPS_Settings {
 			array(
 				'options'     => $this->get_current_model_options(),
 				'description' => __( 'Model list updates automatically when you change providers.', 'stratawp-seo' ),
+				'row_class'   => 'swps-model-row',
 			)
 		);
 
@@ -1424,6 +1475,33 @@ class SWPS_Settings {
 					);
 				}
 				return $result['value'];
+			};
+		}
+
+		// Keep the shared model option in sync for the Generate screen and cost tracker.
+		// generic_model is registered immediately before model, so its new value is saved first.
+		if ( 'model' === $key ) {
+			$active_provider = (string) get_option( 'swps_ai_provider', 'anthropic' );
+			// During an options.php save the submitted provider is newer than the stored one.
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Settings API verifies the options nonce before invoking this callback.
+			if ( isset( $_POST['swps_ai_provider'] ) ) {
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the Settings API before sanitization.
+				$active_provider = sanitize_key( wp_unslash( $_POST['swps_ai_provider'] ) );
+			}
+			if ( 'generic' === $active_provider ) {
+				return function ( $value ) {
+					return sanitize_text_field( (string) get_option( 'swps_generic_model', $value ) );
+				};
+			}
+		}
+		if ( 'generic_endpoint' === $key ) {
+			return function ( $value ) {
+				return esc_url_raw( (string) $value, array( 'http', 'https' ) );
+			};
+		}
+		if ( 'generic_api_format' === $key ) {
+			return function ( $value ) {
+				return 'anthropic' === $value ? 'anthropic' : 'openai';
 			};
 		}
 

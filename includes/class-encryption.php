@@ -252,6 +252,7 @@ class SWPS_Encryption {
 			'swps_google_api_key',
 			'swps_xai_api_key',
 			'swps_opencode_go_api_key',
+			'swps_generic_api_key',
 			'swps_unsplash_api_key',
 			'swps_pexels_api_key',
 			'swps_pixabay_api_key',

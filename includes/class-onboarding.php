@@ -173,6 +173,7 @@ class SWPS_Onboarding {
 				'i18n'    => array(
 					'testing'      => __( 'Testing key…', 'stratawp-seo' ),
 					'keyRequired'  => __( 'Please paste an API key first.', 'stratawp-seo' ),
+					'genericRequired' => __( 'Enter the endpoint and exact model ID.', 'stratawp-seo' ),
 					'suggesting'   => __( 'Asking the AI…', 'stratawp-seo' ),
 					'suggested'    => __( 'Suggestion ready — edit it, then save.', 'stratawp-seo' ),
 					'noSuggestion' => __( 'No suggestion available — add a key in step 2 or write your own.', 'stratawp-seo' ),
@@ -264,7 +265,8 @@ class SWPS_Onboarding {
 	/**
 	 * Test an API key then save provider + key through the same Settings path.
 	 *
-	 * POST: provider (string), api_key (string).
+	 * POST: provider (string), api_key (string). Generic connections also require
+	 * endpoint, model and api_format.
 	 *
 	 * @since 4.13.0
 	 */
@@ -273,22 +275,29 @@ class SWPS_Onboarding {
 
 		// Nonce already verified inside check_ajax() via check_ajax_referer().
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
-		$provider_slug = isset( $_POST['provider'] ) ? sanitize_key( wp_unslash( $_POST['provider'] ) ) : '';
-		$api_key       = isset( $_POST['api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['api_key'] ) ) : '';
+		$provider_slug  = isset( $_POST['provider'] ) ? sanitize_key( wp_unslash( $_POST['provider'] ) ) : '';
+		$api_key        = isset( $_POST['api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['api_key'] ) ) : '';
+		$endpoint       = isset( $_POST['endpoint'] ) ? esc_url_raw( wp_unslash( $_POST['endpoint'] ), array( 'http', 'https' ) ) : '';
+		$generic_model  = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : '';
+		$api_format     = isset( $_POST['api_format'] ) ? sanitize_key( wp_unslash( $_POST['api_format'] ) ) : 'openai';
+		$api_format     = 'anthropic' === $api_format ? 'anthropic' : 'openai';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 		if ( empty( $provider_slug ) || empty( $api_key ) ) {
 			wp_send_json_error( array( 'message' => __( 'Provider and API key are required.', 'stratawp-seo' ) ) );
 		}
+		if ( 'generic' === $provider_slug && ( empty( $endpoint ) || empty( $generic_model ) ) ) {
+			wp_send_json_error( array( 'message' => __( 'Endpoint and model ID are required for a generic provider.', 'stratawp-seo' ) ) );
+		}
 
 		// Build a temporary provider instance using the factory's slug map.
-		// Keys are NOT encrypted — settings stores them via sanitize_text_field.
 		$provider_classes = array(
 			'anthropic' => 'SWPS_Anthropic_Provider',
 			'openai'    => 'SWPS_OpenAI_Provider',
 			'google'    => 'SWPS_Google_Provider',
 			'xai'       => 'SWPS_XAI_Provider',
 			'opencode_go' => 'SWPS_OpenCode_Go_Provider',
+			'generic'     => 'SWPS_Generic_Provider',
 		);
 
 		if ( ! isset( $provider_classes[ $provider_slug ] ) ) {
@@ -297,6 +306,9 @@ class SWPS_Onboarding {
 
 		$class    = $provider_classes[ $provider_slug ];
 		$provider = new $class();
+		if ( $provider instanceof SWPS_Generic_Provider ) {
+			$provider->set_connection( $endpoint, $generic_model, $api_format );
+		}
 
 		$result = $provider->test_key( $api_key );
 
@@ -322,6 +334,12 @@ class SWPS_Onboarding {
 
 		update_option( 'swps_ai_provider', $provider_slug );
 		update_option( $option_name, $value_to_save );
+		if ( 'generic' === $provider_slug ) {
+			update_option( 'swps_generic_endpoint', $endpoint );
+			update_option( 'swps_generic_api_format', $api_format );
+			update_option( 'swps_generic_model', $generic_model );
+			update_option( 'swps_model', $generic_model );
+		}
 
 		$this->mark_step( 'api_key' );
 
