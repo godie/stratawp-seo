@@ -365,8 +365,10 @@ class SWPS_Encryption {
 	/**
 	 * Copy legacy swps_api_key into swps_anthropic_api_key when the target is empty.
 	 *
-	 * Preserves legacy option (never deletes/clears it) and only copies when the
-	 * Anthropic key is empty. Reads decrypted legacy value if stored encrypted.
+	 * The legacy option is preserved (and encrypted if it was still stored in
+	 * plaintext) and the copy is only made when the Anthropic key is empty.
+	 * The migrated value is always stored encrypted — a plaintext copy is never
+	 * written to the target option.
 	 *
 	 * @return array{copied:bool, legacy_present:bool, target_was_empty:bool}
 	 */
@@ -379,8 +381,20 @@ class SWPS_Encryption {
 
 		$copied = false;
 		if ( '' !== $legacy_value && $target_empty ) {
-			update_option( 'swps_anthropic_api_key', $legacy_value );
-			$copied = true;
+			// Store the migrated key encrypted — never write the plaintext copy
+			// into the target option.
+			$encrypted = static::encrypt( $legacy_value );
+			if ( '' !== $encrypted ) {
+				update_option( 'swps_anthropic_api_key', $encrypted );
+				// Ensure the legacy option itself is not left in plaintext.
+				if ( ! static::is_encrypted( $legacy_raw ) ) {
+					$legacy_encrypted = static::encrypt( $legacy_raw );
+					if ( '' !== $legacy_encrypted ) {
+						update_option( 'swps_api_key', $legacy_encrypted );
+					}
+				}
+				$copied = true;
+			}
 		}
 
 		return array(

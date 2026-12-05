@@ -50,6 +50,21 @@ if ( ! function_exists( 'selected' ) ) { function selected( $s, $c, $e = true ) 
 if ( ! function_exists( 'checked' ) ) { function checked( $c, $cur = true, $e = true ) { $r = ( $c == $cur ) ? ' checked="checked"' : ''; if ( $e ) { echo $r; } return $r; } }
 if ( ! function_exists( 'wp_cache_delete' ) ) { function wp_cache_delete( $key, $group = '' ) { return true; } }
 if ( ! function_exists( 'is_wp_error' ) ) { function is_wp_error( $t ) { return $t instanceof WP_Error; } }
+if ( ! function_exists( 'esc_url_raw' ) ) {
+	function esc_url_raw( $url, $protocols = null ) {
+		$url = trim( (string) $url );
+		if ( '' === $url ) {
+			return '';
+		}
+		if ( is_array( $protocols ) ) {
+			$scheme = strtolower( (string) parse_url( $url, PHP_URL_SCHEME ) );
+			if ( ! in_array( $scheme, array_map( 'strtolower', $protocols ), true ) ) {
+				return '';
+			}
+		}
+		return $url;
+	}
+}
 
 require_once __DIR__ . '/../../includes/class-encryption.php';
 require_once __DIR__ . '/../../includes/class-settings.php';
@@ -255,6 +270,57 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 		$this->assertSame( 'shared-google', $gemini->get_api_key(), 'Gemini shared Google key decrypted' );
 		update_option( 'swps_google_api_key', 'plain-google' );
 		$this->assertSame( 'plain-google', ( new SWPS_Gemini_Image_Provider() )->get_api_key(), 'Gemini shared Google plaintext readable' );
+	}
+
+	public function test_generic_endpoint_sanitizer_rejects_cleartext_and_private_targets(): void {
+		$settings = new SWPS_Settings();
+		$ref      = new ReflectionClass( $settings );
+		$san      = $ref->getMethod( 'get_sanitize_callback' );
+		$san->setAccessible( true );
+		$callback = $san->invoke( $settings, 'text', 'generic_endpoint' );
+
+		update_option( 'swps_generic_endpoint', 'https://api.example.com/v1' );
+		$this->assertSame(
+			'https://api.example.com/v1',
+			$callback( 'https://api.example.com/v2' ),
+			'public HTTPS endpoints are accepted'
+		);
+
+		// Cleartext HTTP is refused and the previously saved endpoint is kept.
+		$this->assertSame(
+			'https://api.example.com/v1',
+			$callback( 'http://api.example.com/v1' ),
+			'cleartext endpoints are rejected'
+		);
+		// Internal / metadata targets are refused.
+		$this->assertSame( 'https://api.example.com/v1', $callback( 'https://127.0.0.1/v1' ) );
+		$this->assertSame( 'https://api.example.com/v1', $callback( 'https://169.254.169.254/latest' ) );
+	}
+
+	public function test_generic_api_key_is_bound_to_the_configured_endpoint(): void {
+		$settings = new SWPS_Settings();
+		$ref      = new ReflectionClass( $settings );
+		$san      = $ref->getMethod( 'get_sanitize_callback' );
+		$san->setAccessible( true );
+
+		update_option( 'swps_generic_endpoint', 'https://api.example.com/v1' );
+		unset( $_POST['swps_generic_endpoint'], $_POST['swps_generic_clear_api_key'] );
+
+		$callback = $san->invoke( $settings, 'password', 'generic_api_key' );
+		$stored   = $callback( 'new-generic-secret' );
+
+		$this->assertTrue( SWPS_Encryption::is_encrypted( $stored ) );
+		$this->assertSame(
+			SWPS_Generic_Provider::endpoint_hash( 'https://api.example.com/v1' ),
+			get_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION, '' ),
+			'the key is bound to the endpoint it was entered for'
+		);
+
+		// Changing the endpoint alone invalidates the binding: the stored key
+		// must not be sent to the new host.
+		update_option( 'swps_generic_endpoint', 'https://evil.example.com/v1' );
+		$provider = new SWPS_Generic_Provider();
+		$this->assertFalse( $provider->is_key_bound_to_endpoint() );
 	}
 
 	public function test_generic_model_sanitizer_keeps_shared_model_in_sync(): void {
@@ -609,7 +675,8 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 		$this->assertTrue( $res['copied'] );
 		$this->assertTrue( $res['legacy_present'] );
 		$this->assertTrue( $res['target_was_empty'] );
-		$this->assertSame( 'legacy-secret', get_option( 'swps_anthropic_api_key' ), 'copied decrypted legacy value' );
+		$this->assertSame( 'legacy-secret', SWPS_Encryption::decrypt( get_option( 'swps_anthropic_api_key' ) ), 'copied legacy value is stored encrypted' );
+		$this->assertTrue( SWPS_Encryption::is_encrypted( get_option( 'swps_anthropic_api_key' ) ), 'migrated target must not be plaintext' );
 		$this->assertSame( 'legacy-secret', SWPS_Encryption::decrypt( get_option( 'swps_api_key', '' ) ), 'legacy option preserved (not deleted/cleared)' );
 		$this->assertTrue( SWPS_Encryption::is_encrypted( get_option( 'swps_api_key' ) ), 'legacy value remains as stored' );
 

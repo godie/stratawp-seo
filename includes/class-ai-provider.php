@@ -248,31 +248,57 @@ abstract class SWPS_AI_Provider {
 			}
 		}
 
-		// All attempts failed — persist the raw response for debugging and
-		// return error with diagnostic info.
+		// All attempts failed — persist a redacted copy of the raw response for
+		// debugging and return a diagnostic error. Secrets are never stored or
+		// echoed back to the requester.
+		$safe_raw    = $this->redact_secrets( $raw );
+		$safe_clean = $this->redact_secrets( $cleaned );
 		set_transient(
 			'swps_last_ai_failure',
 			array(
 				'time'    => current_time( 'mysql' ),
 				'error'   => json_last_error_msg(),
-				'raw'     => $raw,
-				'cleaned' => $cleaned,
+				'raw'     => $safe_raw,
+				'cleaned' => $safe_clean,
 			),
 			DAY_IN_SECONDS
 		);
 
-		$len  = strlen( $cleaned );
-		$tail = $len > 120 ? substr( $cleaned, -120 ) : $cleaned;
+		$len = strlen( $cleaned );
 
 		return new WP_Error(
 			'swps_json_parse_error',
 			sprintf(
-				__( 'Failed to parse AI response as JSON: %1$s [len=%2$d, tail="%3$s"]. Raw response saved — view at Settings → StrataWP SEO → Tools → Last AI Failure.', 'stratawp-seo' ),
+				__( 'Failed to parse AI response as JSON (%1$s, response length %2$d characters). A redacted copy was saved for administrators at Settings → StrataWP SEO → Debug.', 'stratawp-seo' ),
 				json_last_error_msg(),
-				$len,
-				$tail
+				$len
 			)
 		);
+	}
+
+	/**
+	 * Remove secrets and credentials from untrusted text before it is logged
+	 * or displayed.
+	 *
+	 * @param string $text Untrusted text (provider response, error message).
+	 * @return string Redacted text.
+	 */
+	protected function redact_secrets( string $text ): string {
+		$key = '';
+		try {
+			$key = $this->get_api_key();
+		} catch ( \Throwable ) {
+			$key = '';
+		}
+		if ( '' !== $key ) {
+			$text = str_replace( $key, '[redacted]', $text );
+		}
+		// Catch bearer tokens / x-api-key values that are not the stored key.
+		$text = (string) preg_replace( '/(bearer\s+|x-api-key["\']?\s*[:=]\s*["\']?)([A-Za-z0-9._\-]{8,})/i', '$1[redacted]', $text );
+		// Strip control characters (including newlines) that could forge log
+		// lines or terminal output.
+		$text = (string) preg_replace( '/[\x00-\x1F\x7F]+/', '', $text );
+		return $text;
 	}
 
 	/**

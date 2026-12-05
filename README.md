@@ -774,9 +774,11 @@ Use **Generic Endpoint (OpenAI / Anthropic)** for OpenRouter, DeepInference, Dee
 2. Select the **Generic API Format**:
    - **OpenAI Chat Completions compatible** sends `POST {endpoint}/chat/completions` with `Authorization: Bearer YOUR_API_KEY`.
    - **Anthropic Messages compatible** sends `POST {endpoint}/messages` with `x-api-key: YOUR_API_KEY` and `anthropic-version: 2023-06-01`.
-3. Enter the **Generic API Endpoint**. This can be the API base URL or the full chat URL. For example, `https://openrouter.ai/api/v1` becomes `https://openrouter.ai/api/v1/chat/completions`; a URL already ending in `/chat/completions` or `/messages` is used unchanged. Do not put the API key in the URL.
-4. Paste the provider key into **Generic Provider API Key** and enter the **Generic Model ID** exactly as the service expects. Model names are case-sensitive and may include a vendor prefix.
+3. Enter the **Generic API Endpoint**. This can be the API base URL or the full chat URL. For example, `https://openrouter.ai/api/v1` becomes `https://openrouter.ai/api/v1/chat/completions`; a URL already ending in `/chat/completions` or `/messages` is used unchanged. Only public **HTTPS** endpoints are accepted — cleartext `http://`, loopback/private IP addresses, query strings and embedded credentials are rejected. Do not put the API key in the URL.
+4. Paste the provider key into **Generic Provider API Key** and enter the **Generic Model ID** exactly as the service expects. Model names are case-sensitive and may include a vendor prefix. The key is stored encrypted and bound to the endpoint above: if you change the endpoint you must enter the key again, so a saved key can never be replayed to a different host.
 5. Click **Save Changes**, then generate a draft to verify that the selected model supports long-form output and JSON responses. The same connection can be tested and saved from the **Setup Wizard**.
+
+> **Key rotation / revocation:** use **Remove all saved API keys** in **Settings → AI & Content** to delete every stored provider key, or tick **Remove saved Generic API key** to delete just the generic key.
 
 Common configurations:
 
@@ -788,7 +790,7 @@ Common configurations:
 | OpenAI-compatible gateway | OpenAI Chat Completions | `https://your-gateway.example/v1` | The gateway's model/deployment ID |
 | Anthropic-compatible gateway | Anthropic Messages | `https://your-gateway.example/v1` | The gateway's Claude model ID |
 
-Only a standard `/models` response is needed for optional generic model discovery; generation always uses the explicit **Generic Model ID**, so discovery is not required. HTTPS is strongly recommended, especially on production sites. The configured service receives prompts and site context just like a built-in provider, and its own pricing applies. Token usage and HTTP errors (including rate limits) are passed to the existing cost/budget controls, but prices for unknown models are estimates based on the plugin's fallback heuristics. Provider-specific web-search tools are not emulated by the generic connector; use a built-in provider for features that require its native search API.
+Only a standard `/models` response is needed for optional generic model discovery; generation always uses the explicit **Generic Model ID**, so discovery is not required. HTTPS is required (cleartext `http://` endpoints are rejected so the API key is never sent unencrypted), and requests are made with TLS verification, redirects disabled, and a response size limit. Loopback and private-network endpoints are refused to protect the site from server-side request forgery, so a self-hosted gateway must be reachable through a public HTTPS hostname. The configured service receives prompts and site context just like a built-in provider, and its own pricing applies. Token usage and HTTP errors (including rate limits) are passed to the existing cost/budget controls, but prices for unknown models are estimates based on the plugin's fallback heuristics. Provider-specific web-search tools are not emulated by the generic connector; use a built-in provider for features that require its native search API.
 
 ### Site Details (AI & Content tab)
 
@@ -1082,6 +1084,8 @@ All endpoints under `/wp-json/swps/v1/`:
 | `POST` | `/abilities/{name}/run` | Execute an ability — write abilities must be enabled on the Machine Access page first |
 
 All endpoints require the `manage_options` capability except `POST /user-prefs/theme`, which only requires a logged-in user. Cookie-authenticated requests need the `X-WP-Nonce` header. For external agents, the abilities endpoints work with standard WordPress **application passwords**; every abilities call — allowed or denied — is recorded in the Machine Access activity log.
+
+> **Who can spend AI budget:** all actions that call an AI provider (Generate Content, bulk generation, preview, brief helper, editor AI fixes, AI keyword suggestions, AI rescoring and the meta editor's AI button) now require the `manage_options` capability and are additionally protected by the monthly budget guard plus per-user rate limits. Lower-privilege roles (contributors/authors) can still use the non-AI SEO tooling.
 
 ---
 

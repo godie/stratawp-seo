@@ -289,6 +289,13 @@ class SWPS_Onboarding {
 		if ( 'generic' === $provider_slug && ( empty( $endpoint ) || empty( $generic_model ) ) ) {
 			wp_send_json_error( array( 'message' => __( 'Endpoint and model ID are required for a generic provider.', 'stratawp-seo' ) ) );
 		}
+		if ( 'generic' === $provider_slug ) {
+			$validated_endpoint = SWPS_Generic_Provider::validate_endpoint( $endpoint );
+			if ( '' === $validated_endpoint ) {
+				wp_send_json_error( array( 'message' => __( 'The generic API endpoint must be a public HTTPS URL without query parameters or embedded credentials.', 'stratawp-seo' ) ) );
+			}
+			$endpoint = $validated_endpoint;
+		}
 
 		// Build a temporary provider instance using the factory's slug map.
 		$provider_classes = array(
@@ -339,6 +346,9 @@ class SWPS_Onboarding {
 			update_option( 'swps_generic_api_format', $api_format );
 			update_option( 'swps_generic_model', $generic_model );
 			update_option( 'swps_model', $generic_model );
+			// Bind the key to the endpoint it was validated against so it can
+			// never be replayed to a different host later.
+			update_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION, SWPS_Generic_Provider::endpoint_hash( $endpoint ), false );
 		}
 
 		$this->mark_step( 'api_key' );
