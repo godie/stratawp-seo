@@ -65,19 +65,22 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 		$response = wp_remote_post(
 			self::API_URL,
 			array(
-				'timeout' => 180,
-				'headers' => array(
+				'timeout'             => 180,
+				'redirection'         => 0,
+				'sslverify'           => true,
+				'limit_response_size' => 2097152,
+				'headers'             => array(
 					'Content-Type'  => 'application/json',
 					'Authorization' => 'Bearer ' . $api_key,
 				),
-				'body'    => wp_json_encode( $body ),
+				'body'                => wp_json_encode( $body ),
 			)
 		);
 
 		if ( is_wp_error( $response ) ) {
 			return new WP_Error(
 				'swps_api_request_failed',
-				sprintf( __( 'API request failed: %s', 'stratawp-seo' ), $response->get_error_message() )
+				sprintf( __( 'API request failed: %s', 'stratawp-seo' ), $this->redact_secrets( $response->get_error_message() ) )
 			);
 		}
 
@@ -88,7 +91,7 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 			$error_message = $body['error']['message'] ?? __( 'Unknown API error.', 'stratawp-seo' );
 			return new WP_Error(
 				'swps_api_error',
-				sprintf( __( 'OpenAI API error (%1$d): %2$s', 'stratawp-seo' ), $status_code, $error_message ),
+				sprintf( __( 'OpenAI API error (%1$d): %2$s', 'stratawp-seo' ), $status_code, $this->redact_secrets( (string) $error_message ) ),
 				array( 'status' => (int) $status_code )
 			);
 		}
@@ -126,8 +129,11 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 		$response = wp_remote_get(
 			'https://api.openai.com/v1/models',
 			array(
-				'timeout' => 15,
-				'headers' => array( 'Authorization' => 'Bearer ' . $api_key ),
+				'timeout'             => 15,
+				'redirection'         => 0,
+				'sslverify'           => true,
+				'limit_response_size' => 2097152,
+				'headers'             => array( 'Authorization' => 'Bearer ' . $api_key ),
 			)
 		);
 		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
@@ -194,12 +200,15 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 		$response = wp_remote_post(
 			'https://api.openai.com/v1/responses',
 			array(
-				'timeout' => 180,
-				'headers' => array(
+				'timeout'             => 180,
+				'redirection'         => 0,
+				'sslverify'           => true,
+				'limit_response_size' => 2097152,
+				'headers'             => array(
 					'Content-Type'  => 'application/json',
 					'Authorization' => 'Bearer ' . $api_key,
 				),
-				'body'    => wp_json_encode( $body ),
+				'body'                => wp_json_encode( $body ),
 			)
 		);
 
@@ -207,7 +216,7 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 			return new WP_Error(
 				'swps_api_request_failed',
 				/* translators: %s: error message */
-				sprintf( __( 'API request failed: %s', 'stratawp-seo' ), $response->get_error_message() )
+				sprintf( __( 'API request failed: %s', 'stratawp-seo' ), $this->redact_secrets( $response->get_error_message() ) )
 			);
 		}
 
@@ -222,14 +231,14 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 				return new WP_Error(
 					'swps_search_unsupported',
 					/* translators: 1: HTTP status code, 2: error message */
-					sprintf( __( 'OpenAI API error (%1$d): %2$s', 'stratawp-seo' ), $status_code, $error_message ),
+					sprintf( __( 'OpenAI API error (%1$d): %2$s', 'stratawp-seo' ), $status_code, $this->redact_secrets( (string) $error_message ) ),
 					array( 'status' => (int) $status_code )
 				);
 			}
 			return new WP_Error(
 				'swps_api_error',
 				/* translators: 1: HTTP status code, 2: error message */
-				sprintf( __( 'OpenAI API error (%1$d): %2$s', 'stratawp-seo' ), $status_code, $error_message ),
+				sprintf( __( 'OpenAI API error (%1$d): %2$s', 'stratawp-seo' ), $status_code, $this->redact_secrets( (string) $error_message ) ),
 				array( 'status' => (int) $status_code )
 			);
 		}
@@ -268,12 +277,15 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 		$response = wp_remote_post(
 			self::API_URL,
 			array(
-				'timeout' => 30,
-				'headers' => array(
+				'timeout'             => 30,
+				'redirection'         => 0,
+				'sslverify'           => true,
+				'limit_response_size' => 2097152,
+				'headers'             => array(
 					'Content-Type'  => 'application/json',
 					'Authorization' => 'Bearer ' . $api_key,
 				),
-				'body'    => wp_json_encode(
+				'body'                => wp_json_encode(
 					array(
 						'model'      => $this->get_validated_model(),
 						'max_tokens' => 10,
@@ -301,6 +313,6 @@ class SWPS_OpenAI_Provider extends SWPS_AI_Provider {
 		$body          = json_decode( wp_remote_retrieve_body( $response ), true );
 		$error_message = $body['error']['message'] ?? 'Invalid API key.';
 
-		return new WP_Error( 'swps_invalid_key', $error_message );
+		return new WP_Error( 'swps_invalid_key', $this->redact_secrets( (string) $error_message ) );
 	}
 }

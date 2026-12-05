@@ -184,7 +184,8 @@ class SWPS_Editor_Rest {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'fix' ),
-				'permission_callback' => array( $this, 'can_edit' ),
+				// AI fixes spend the site's API budget: administrators only.
+				'permission_callback' => array( $this, 'can_manage' ),
 				'args'                => array(
 					'post_id'          => $post_id,
 					'check_id'         => array(
@@ -278,6 +279,19 @@ class SWPS_Editor_Rest {
 		$keyword  = trim( (string) $request['keyword'] );
 		$post_id  = (int) $request['post_id'];
 
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return new WP_Error(
+				'swps_forbidden',
+				__( 'You do not have permission to run AI fixes.', 'stratawp-seo' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		$rate_limit = $this->check_ai_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
+		}
+
 		if ( ! SWPS_Editor_Fix::supports( $check_id ) ) {
 			return new WP_Error( 'swps_fix_unsupported', __( 'This check has no AI fix.', 'stratawp-seo' ), array( 'status' => 400 ) );
 		}
@@ -349,6 +363,30 @@ class SWPS_Editor_Rest {
 		return $post_id > 0 && current_user_can( 'edit_post', $post_id );
 	}
 
+	/**
+	 * Per-user rate limit for AI-consuming REST endpoints.
+	 *
+	 * The monthly budget guard limits spend over time; this limits burst
+	 * abuse from a single account (for example a scripted editor).
+	 *
+	 * @return true|WP_Error True when the request may proceed.
+	 */
+	private function check_ai_rate_limit() {
+		$user_id = get_current_user_id();
+		$key     = 'swps_editor_ai_rate_' . (int) $user_id;
+		$count   = (int) get_transient( $key );
+		$limit   = 30;
+		if ( $count >= $limit ) {
+			return new WP_Error(
+				'swps_rate_limited',
+				__( 'Too many AI requests from this account. Please try again later.', 'stratawp-seo' ),
+				array( 'status' => 429 )
+			);
+		}
+		set_transient( $key, $count + 1, HOUR_IN_SECONDS );
+		return true;
+	}
+
 	public function can_manage( WP_REST_Request $request ): bool {
 		return $this->can_edit( $request ) && current_user_can( 'manage_options' );
 	}
@@ -365,6 +403,21 @@ class SWPS_Editor_Rest {
 		$unique = array();
 		foreach ( $keywords as $kw ) {
 			$unique[ $kw ] = SWPS_Editor_Input::keyword_used_elsewhere( $kw, $post_id );
+		}
+
+		// A rescore can spend AI budget (live coverage questions).
+		if ( 'rescore' === $mode && ! current_user_can( 'manage_options' ) ) {
+			return new WP_Error(
+				'swps_forbidden',
+				__( 'You do not have permission to run AI rescoring.', 'stratawp-seo' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+		if ( 'rescore' === $mode ) {
+			$rate_limit = $this->check_ai_rate_limit();
+			if ( is_wp_error( $rate_limit ) ) {
+				return $rate_limit;
+			}
 		}
 
 		return rest_ensure_response(
@@ -499,6 +552,17 @@ class SWPS_Editor_Rest {
 
 		$ai = array();
 		if ( $request['use_ai'] ) {
+			if ( ! current_user_can( 'manage_options' ) ) {
+				return new WP_Error(
+					'swps_forbidden',
+					__( 'You do not have permission to run AI keyword suggestions.', 'stratawp-seo' ),
+					array( 'status' => rest_authorization_required_code() )
+				);
+			}
+			$rate_limit = $this->check_ai_rate_limit();
+			if ( is_wp_error( $rate_limit ) ) {
+				return $rate_limit;
+			}
 			$budget = SWPS_Autopilot_Guardian::check_budget();
 			if ( is_wp_error( $budget ) ) {
 				return new WP_Error( $budget->get_error_code(), $budget->get_error_message(), array( 'status' => 402 ) );

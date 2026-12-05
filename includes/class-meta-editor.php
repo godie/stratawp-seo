@@ -309,6 +309,23 @@ class SWPS_Meta_Editor {
 			wp_send_json_error( array( 'message' => 'Post not found.' ) );
 		}
 
+		// Only users who can edit this specific post may spend AI budget on it.
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'You do not have permission to edit this post.', 'stratawp-seo' ) ) );
+		}
+
+		// Budget + per-user burst protection for paid AI calls.
+		$budget = SWPS_Autopilot_Guardian::check_budget();
+		if ( is_wp_error( $budget ) ) {
+			wp_send_json_error( array( 'message' => $budget->get_error_message() ) );
+		}
+		$rate_key = 'swps_meta_ai_rate_' . get_current_user_id();
+		$rate     = (int) get_transient( $rate_key );
+		if ( $rate >= 20 ) {
+			wp_send_json_error( array( 'message' => __( 'Too many AI requests from this account. Please try again later.', 'stratawp-seo' ) ) );
+		}
+		set_transient( $rate_key, $rate + 1, HOUR_IN_SECONDS );
+
 		$content = wp_strip_all_tags( $post->post_content );
 		$content = mb_substr( $content, 0, 2000 ); // Limit to keep prompt short.
 

@@ -15,6 +15,7 @@ class SWPS_Settings {
 		add_action( 'admin_menu', array( $this, 'register_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'admin_notices', array( $this, 'admin_notices' ) );
+		add_action( 'admin_post_swps_clear_api_keys', array( $this, 'handle_clear_api_keys' ) );
 	}
 
 	/**
@@ -40,7 +41,7 @@ class SWPS_Settings {
 			'stratawp-seo',
 			__( 'Generate Content', 'stratawp-seo' ),
 			__( 'Generate Content', 'stratawp-seo' ),
-			'edit_posts',
+			'manage_options',
 			'swps-generate',
 			array( $this, 'render_generate_page' )
 		);
@@ -262,7 +263,7 @@ class SWPS_Settings {
 			'swps_ai_section',
 			array(
 				'placeholder' => 'https://openrouter.ai/api/v1',
-				'description' => __( 'Enter the API base URL (for example https://openrouter.ai/api/v1) or the full /chat/completions or /messages URL.', 'stratawp-seo' ),
+				'description' => __( 'Enter the API base URL (for example https://openrouter.ai/api/v1) or the full /chat/completions or /messages URL. Only public HTTPS endpoints are accepted; the endpoint must not contain query parameters or embedded credentials.', 'stratawp-seo' ),
 				'row_class'   => 'swps-ai-key-row swps-provider-generic',
 			)
 		);
@@ -273,8 +274,19 @@ class SWPS_Settings {
 			'password',
 			'swps_ai_section',
 			array(
-				'description' => __( 'Sent as a Bearer token for OpenAI-compatible APIs or x-api-key for Anthropic-compatible APIs. Stored encrypted.', 'stratawp-seo' ),
+				'description' => __( 'Sent as a Bearer token for OpenAI-compatible APIs or x-api-key for Anthropic-compatible APIs. Stored encrypted and bound to the endpoint above — changing the endpoint requires entering the key again.', 'stratawp-seo' ),
 				'row_class'   => 'swps-ai-key-row swps-provider-generic',
+			)
+		);
+
+		$this->add_field(
+			'generic_clear_api_key',
+			__( 'Remove saved Generic API key', 'stratawp-seo' ),
+			'checkbox',
+			'swps_ai_section',
+			array(
+				'label'     => __( 'Delete the saved Generic Provider API key (you will need to enter it again to use the provider)', 'stratawp-seo' ),
+				'row_class' => 'swps-ai-key-row swps-provider-generic',
 			)
 		);
 
@@ -1465,6 +1477,14 @@ class SWPS_Settings {
 		// IndexNow key is explicitly excluded by SWPS_Encryption::is_secret_option().
 		if ( SWPS_Encryption::is_secret_option( $option_name ) ) {
 			return function ( $value ) use ( $option_name ) {
+				// Explicit removal request for the generic provider key.
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Settings API verifies the options nonce before invoking this callback.
+				if ( 'swps_generic_api_key' === $option_name && ! empty( $_POST['swps_generic_clear_api_key'] ) ) {
+					delete_option( $option_name );
+					delete_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION );
+					return '';
+				}
+
 				$result = SWPS_Encryption::encrypt_option_for_storage( $option_name, $value );
 				if ( ! empty( $result['error'] ) ) {
 					add_settings_error(
@@ -1473,6 +1493,22 @@ class SWPS_Settings {
 						__( 'Could not encrypt the API key/secret. The existing saved value was kept.', 'stratawp-seo' ),
 						'error'
 					);
+				}
+				// Bind the generic key to the endpoint it was entered for. If the
+				// endpoint changes later, the stored key is not sent anywhere
+				// until the administrator enters it again.
+				if ( 'swps_generic_api_key' === $option_name && '' !== (string) $value ) {
+					$endpoint = (string) get_option( 'swps_generic_endpoint', '' );
+					// The submitted endpoint is authoritative during a save (the
+					// stored option may not have been updated yet).
+					// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Settings API verifies the options nonce before invoking this callback.
+					if ( isset( $_POST['swps_generic_endpoint'] ) ) {
+						// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the Settings API before sanitization.
+						$endpoint = (string) wp_unslash( $_POST['swps_generic_endpoint'] );
+					}
+					if ( '' !== $endpoint ) {
+						update_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION, SWPS_Generic_Provider::endpoint_hash( $endpoint ), false );
+					}
 				}
 				return $result['value'];
 			};
@@ -1496,8 +1532,24 @@ class SWPS_Settings {
 		}
 		if ( 'generic_endpoint' === $key ) {
 			return function ( $value ) {
-				return esc_url_raw( (string) $value, array( 'http', 'https' ) );
+				$raw       = trim( (string) $value );
+				$validated = SWPS_Generic_Provider::validate_endpoint( $raw );
+				if ( '' === $validated ) {
+					add_settings_error(
+						'swps_generic_endpoint',
+						'swps_invalid_generic_endpoint',
+						__( 'The generic API endpoint must be a public HTTPS URL without query parameters or embedded credentials. The previously saved endpoint was kept.', 'stratawp-seo' ),
+						'error'
+					);
+					return (string) get_option( 'swps_generic_endpoint', '' );
+				}
+				return $validated;
 			};
+		}
+		if ( 'generic_clear_api_key' === $key ) {
+			// The removal request is an action, not a stored setting. It is
+			// always reset so it can never silently delete a key on a later save.
+			return 0;
 		}
 		if ( 'generic_api_format' === $key ) {
 			return function ( $value ) {
@@ -1658,6 +1710,51 @@ class SWPS_Settings {
 
 	public function render_ai_section(): void {
 		echo '<p>' . esc_html__( 'Choose your AI provider and enter your API key.', 'stratawp-seo' ) . '</p>';
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		// Explicit key revocation: administrators can delete every stored
+		// provider key (for example after rotating a key at the provider).
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="margin: 8px 0 16px;">';
+		echo '<input type="hidden" name="action" value="swps_clear_api_keys" />';
+		wp_nonce_field( 'swps_clear_api_keys' );
+		echo '<button type="submit" class="button">';
+		echo esc_html__( 'Remove all saved API keys', 'stratawp-seo' );
+		echo '</button> ';
+		echo '<span class="description">';
+		echo esc_html__( 'Deletes the stored provider keys from this site. You will need to enter them again.', 'stratawp-seo' );
+		echo '</span>';
+		echo '</form>';
+	}
+
+	/**
+	 * Handle the "Remove all saved API keys" request.
+	 */
+	public function handle_clear_api_keys(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die(
+				esc_html__( 'You do not have permission to perform this action.', 'stratawp-seo' ),
+				'',
+				array( 'response' => 403 )
+			);
+		}
+		check_admin_referer( 'swps_clear_api_keys' );
+
+		foreach ( SWPS_Encryption::secret_option_names() as $option_name ) {
+			delete_option( $option_name );
+		}
+		delete_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION );
+
+		wp_safe_redirect(
+			add_query_arg(
+				'swps_api_keys_cleared',
+				'1',
+				admin_url( 'admin.php?page=swps-settings' )
+			)
+		);
+		exit;
 	}
 
 	public function render_images_section(): void {
@@ -2002,6 +2099,14 @@ class SWPS_Settings {
 
 		if ( ! $screen || strpos( $screen->id, 'stratawp-seo' ) === false ) {
 			return;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only confirmation flag.
+		if ( isset( $_GET['swps_api_keys_cleared'] ) ) {
+			printf(
+				'<div class="notice notice-success"><p>%s</p></div>',
+				esc_html__( 'All saved API keys were removed from this site.', 'stratawp-seo' )
+			);
 		}
 
 		$ai_provider = SWPS_Provider_Factory::create_ai_provider();

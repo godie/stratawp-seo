@@ -780,7 +780,8 @@
         $('#swps-preview-title').text(data.title || 'Untitled');
         $('#swps-preview-meta').text(data.meta_description || '');
         $('#swps-preview-keyword').text(data.focus_keyword || '—');
-        $('#swps-preview-content').html(data.content || '');
+        // Content is sanitised server-side (wp_kses_post) before it is returned.
+        $('#swps-preview-content').html(data.content_html || data.content || '');
 
         $previewModal.fadeIn(200);
 
