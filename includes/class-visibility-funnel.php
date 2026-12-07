@@ -107,10 +107,7 @@ class SWPS_Visibility_Funnel {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT post_id,
-				        SUM(hits)       AS hits,
-				        MAX(last_seen)  AS last_crawl_at,
-				        MAX(bot_key)    AS last_bot
+				"SELECT post_id, hits, last_seen, bot_key
 				 FROM (
 				     SELECT post_id, 1 AS hits,
 				            created_at AS last_seen,
@@ -124,23 +121,67 @@ class SWPS_Visibility_Funnel {
 				     WHERE date >= %s
 				       AND post_id IN ({$placeholders})
 				 ) c
-				 GROUP BY post_id",
+				 ORDER BY last_seen DESC",
 				array_merge( array( $since ), $ids_int, array( $since ), $ids_int )
 			),
 			ARRAY_A
 		);
 		// phpcs:enable
 
+		return self::reduce_crawl_rows( is_array( $rows ) ? $rows : array() );
+	}
+
+	/**
+	 * Reduce ungrouped crawl hit rows into per-post stats.
+	 *
+	 * Pure helper (no WP, no DB) so the last-bot attribution rule is unit
+	 * testable: `last_bot` must be the bot of the MOST RECENT hit, not the
+	 * lexicographically greatest bot key. Rows are expected newest-first
+	 * (the query orders by last_seen DESC); the first row seen for a given
+	 * timestamp therefore wins ties.
+	 *
+	 * @param array<int, array{post_id:int, hits:int, last_seen:string, bot_key:string}> $rows Hit rows.
+	 * @return array<int, array{post_id:int, hits:int, last_crawl_at:string|null, last_bot:string|null}>
+	 *              Keyed by post_id for O(1) lookup.
+	 */
+	public static function reduce_crawl_rows( array $rows ): array {
 		$out = array();
-		foreach ( ( $rows ? $rows : array() ) as $row ) {
-			$pid         = (int) $row['post_id'];
-			$out[ $pid ] = array(
-				'post_id'       => $pid,
-				'hits'          => (int) $row['hits'],
-				'last_crawl_at' => $row['last_crawl_at'] ? (string) $row['last_crawl_at'] : null,
-				'last_bot'      => $row['last_bot'] ? (string) $row['last_bot'] : null,
-			);
+
+		foreach ( $rows as $row ) {
+			$pid = (int) ( $row['post_id'] ?? 0 );
+			if ( $pid <= 0 ) {
+				continue;
+			}
+
+			if ( ! isset( $out[ $pid ] ) ) {
+				$out[ $pid ] = array(
+					'post_id'       => $pid,
+					'hits'          => 0,
+					'last_crawl_at' => null,
+					'last_bot'      => null,
+				);
+			}
+
+			$out[ $pid ]['hits'] += (int) ( $row['hits'] ?? 0 );
+
+			$seen = (string) ( $row['last_seen'] ?? '' );
+			if ( '' === $seen ) {
+				continue;
+			}
+
+			$current = (string) ( $out[ $pid ]['last_crawl_at'] ?? '' );
+			if ( '' !== $current && strcmp( $seen, $current ) <= 0 ) {
+				continue;
+			}
+
+			$out[ $pid ]['last_crawl_at'] = $seen;
+			$bot                          = (string) ( $row['bot_key'] ?? '' );
+			if ( '' !== $bot ) {
+				$out[ $pid ]['last_bot'] = $bot;
+			}
 		}
+
+		ksort( $out );
 
 		return $out;
 	}
