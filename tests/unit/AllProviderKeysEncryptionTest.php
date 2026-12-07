@@ -323,6 +323,66 @@ final class AllProviderKeysEncryptionTest extends TestCase {
 		$this->assertFalse( $provider->is_key_bound_to_endpoint() );
 	}
 
+	/**
+	 * A save that submits a rejected endpoint together with a new key must bind
+	 * the key to the endpoint that is actually kept, not to the rejected input.
+	 *
+	 * The endpoint sanitizer refuses cleartext/private/ambiguous URLs and returns
+	 * the previously saved endpoint. Hashing the raw POST value instead produced
+	 * hash(''), so the freshly entered key never matched the retained endpoint and
+	 * every later request failed with "endpoint changed, re-enter the key".
+	 */
+	public function test_generic_key_saved_with_a_rejected_endpoint_binds_to_the_retained_endpoint(): void {
+		$settings = new SWPS_Settings();
+		$ref      = new ReflectionClass( $settings );
+		$san      = $ref->getMethod( 'get_sanitize_callback' );
+		$san->setAccessible( true );
+
+		update_option( 'swps_generic_endpoint', 'https://api.example.com/v1' );
+		$_POST['swps_generic_endpoint'] = 'http://api.example.com/v1';
+		unset( $_POST['swps_generic_clear_api_key'] );
+
+		$callback = $san->invoke( $settings, 'password', 'generic_api_key' );
+		$callback( 'new-generic-secret' );
+
+		unset( $_POST['swps_generic_endpoint'] );
+
+		$this->assertSame(
+			SWPS_Generic_Provider::endpoint_hash( 'https://api.example.com/v1' ),
+			get_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION, '' ),
+			'the key must be bound to the endpoint that is actually stored'
+		);
+		$this->assertTrue(
+			( new SWPS_Generic_Provider() )->is_key_bound_to_endpoint(),
+			'the saved key must stay usable at the retained endpoint'
+		);
+	}
+
+	/**
+	 * A valid submitted endpoint still wins over the stored value, even if the
+	 * endpoint option has not been written yet when the key is sanitized.
+	 */
+	public function test_generic_key_saved_with_a_valid_endpoint_binds_to_the_submitted_endpoint(): void {
+		$settings = new SWPS_Settings();
+		$ref      = new ReflectionClass( $settings );
+		$san      = $ref->getMethod( 'get_sanitize_callback' );
+		$san->setAccessible( true );
+
+		update_option( 'swps_generic_endpoint', 'https://api.example.com/v1' );
+		$_POST['swps_generic_endpoint'] = 'https://api.example.com/v2';
+		unset( $_POST['swps_generic_clear_api_key'] );
+
+		$callback = $san->invoke( $settings, 'password', 'generic_api_key' );
+		$callback( 'new-generic-secret' );
+
+		unset( $_POST['swps_generic_endpoint'] );
+
+		$this->assertSame(
+			SWPS_Generic_Provider::endpoint_hash( 'https://api.example.com/v2' ),
+			get_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION, '' )
+		);
+	}
+
 	public function test_generic_model_sanitizer_keeps_shared_model_in_sync(): void {
 		$settings = new SWPS_Settings();
 		$ref      = new ReflectionClass( $settings );
