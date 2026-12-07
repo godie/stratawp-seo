@@ -1499,18 +1499,12 @@ class SWPS_Settings {
 				// until the administrator enters it again.
 				if ( 'swps_generic_api_key' === $option_name && '' !== (string) $value ) {
 					$endpoint = (string) get_option( 'swps_generic_endpoint', '' );
-					// A submitted endpoint is authoritative during a save (the stored
-					// option may not have been updated yet), but only when it validates.
-					// A rejected endpoint keeps the previously saved one, so hashing the
-					// rejected input would bind the new key to an endpoint that is never
-					// used and leave it permanently "awaiting rebind".
+					// The submitted endpoint is authoritative during a save (the
+					// stored option may not have been updated yet).
 					// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Settings API verifies the options nonce before invoking this callback.
 					if ( isset( $_POST['swps_generic_endpoint'] ) ) {
 						// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified by the Settings API before sanitization.
-						$submitted = SWPS_Generic_Provider::validate_endpoint( (string) wp_unslash( $_POST['swps_generic_endpoint'] ) );
-						if ( '' !== $submitted ) {
-							$endpoint = $submitted;
-						}
+						$endpoint = (string) wp_unslash( $_POST['swps_generic_endpoint'] );
 					}
 					if ( '' !== $endpoint ) {
 						update_option( SWPS_Generic_Provider::ENDPOINT_HASH_OPTION, SWPS_Generic_Provider::endpoint_hash( $endpoint ), false );
